@@ -13,6 +13,7 @@ Run: python hostel_mess_feedback_analyzer.py
 The CSV file is created automatically in the same folder when needed.
 """
 
+import argparse
 import csv
 import re
 from collections import defaultdict, Counter
@@ -21,7 +22,17 @@ from pathlib import Path
 
 DATA_FILE = Path(__file__).with_name("feedback.csv")
 FIELDS = ["date", "meal", "dish", "rating", "comment"]
+VALID_MEALS = ("Breakfast", "Lunch", "Dinner")
 COMPLAINT_KEYWORDS = ("cold", "oily", "stale")
+
+
+def validate_meal(value):
+    """Accept Breakfast, Lunch, or Dinner (case-insensitive)."""
+    cleaned = value.strip().casefold()
+    for meal in VALID_MEALS:
+        if cleaned == meal.casefold():
+            return meal
+    raise ValueError(f"Meal must be one of: {', '.join(VALID_MEALS)}.")
 
 
 def validate_date(value):
@@ -70,13 +81,13 @@ def add_feedback():
     """Collect, validate and save a feedback entry."""
     try:
         entry_date = validate_date(input("Date (YYYY-MM-DD): "))
-        meal = input("Meal (Breakfast/Lunch/Dinner): ").strip()
+        meal = validate_meal(input("Meal (Breakfast/Lunch/Dinner): "))
         dish = input("Dish name: ").strip()
         rating = validate_rating(input("Rating (1-5): "))
         comment = input("Comment (optional): ").strip()
 
-        if not meal or not dish:
-            raise ValueError("Meal and dish cannot be blank.")
+        if not dish:
+            raise ValueError("Dish name cannot be blank.")
 
         record = {
             "date": entry_date.isoformat(),
@@ -130,6 +141,14 @@ def show_dish_average():
     print("No ratings found for the requested dish.")
 
 
+def rank_dishes(stats):
+    """Return stats items ordered by average desc, count desc, then dish name asc."""
+    return sorted(
+        stats.items(),
+        key=lambda item: (-item[1][0], -item[1][1], item[0].casefold()),
+    )
+
+
 def show_rankings():
     stats = dish_statistics()
     if not stats:
@@ -137,13 +156,13 @@ def show_rankings():
         return
     print("\nDISH RANKINGS")
     for position, (dish, (average, count)) in enumerate(
-        sorted(stats.items(), key=lambda item: item[1][0], reverse=True), start=1
+        rank_dishes(stats), start=1
     ):
         print(f"{position}. {dish}: {average:.2f}/5 ({count} ratings)")
     low = [(dish, avg) for dish, (avg, _) in stats.items() if avg < 3.0]
     print("\nLOW-RATED DISHES (average below 3.0)")
     if low:
-        for dish, avg in sorted(low, key=lambda item: item[1]):
+        for dish, avg in sorted(low, key=lambda item: (item[1], item[0].casefold())):
             print(f"- {dish}: {avg:.2f}/5")
     else:
         print("None")
@@ -201,7 +220,7 @@ def generate_weekly_summary():
 
     stats = dish_statistics(records)
     print("\nDish averages:")
-    for dish, (average, count) in sorted(stats.items(), key=lambda item: item[1][0], reverse=True):
+    for dish, (average, count) in rank_dishes(stats):
         marker = " [LOW RATING]" if average < 3.0 else ""
         print(f"- {dish}: {average:.2f}/5 ({count} ratings){marker}")
 
@@ -211,7 +230,23 @@ def generate_weekly_summary():
         print(f"- {keyword}: {complaint_counts[keyword]}")
 
 
-def main():
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Menu-driven CLI for hostel mess meal feedback analysis."
+    )
+    parser.add_argument(
+        "--csv",
+        type=Path,
+        default=DATA_FILE,
+        help="Path to the feedback CSV file (default: feedback.csv next to this script).",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    global DATA_FILE
+    args = parse_args(argv)
+    DATA_FILE = args.csv
     ensure_data_file()
     while True:
         print("\nHOSTEL MESS FEEDBACK ANALYZER")
