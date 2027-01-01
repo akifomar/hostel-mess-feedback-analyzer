@@ -19,6 +19,8 @@ A menu-driven Python CLI application built for **Computational Thinking and Prog
 
 ```text
 hostel-mess-feedback-analyzer/
+├── .github/workflows/
+│   └── ci.yml
 ├── hostel_mess_feedback_analyzer.py
 ├── feedback_sample.csv
 ├── tests/
